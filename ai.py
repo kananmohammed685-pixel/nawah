@@ -17,6 +17,8 @@ import random
 import urllib.error
 import urllib.request
 
+from quality import COLOR, SHAPE, SIZE
+
 MODEL = "claude-sonnet-5-5"
 API_URL = "https://api.anthropic.com/v1/messages"
 UNKNOWN = "غير معروف"
@@ -34,7 +36,9 @@ def identify_date(image_bytes: bytes, media_type: str, variety_names: list[str])
     # الواجهة تعرض شارة "تجريبي" ليعرف أي شخص أن النتيجة ليست تحليلاً حقيقياً.
     if not api_key and os.getenv("DEMO_MODE") == "1":
         return {"variety": random.choice(variety_names),
-                "confidence": round(random.uniform(0.7, 0.95), 2), "demo": True}
+                "confidence": round(random.uniform(0.7, 0.95), 2),
+                "color": random.choice(list(COLOR)), "shape": random.choice(list(SHAPE)),
+                "size": random.choice(list(SIZE)), "demo": True}
 
     if not api_key or not api_key.isascii():
         raise RuntimeError("مفتاح ANTHROPIC_API_KEY غير موجود أو غير صحيح. ضعي المفتاح الحقيقي (يبدأ بـ sk-ant-).")
@@ -50,8 +54,15 @@ def identify_date(image_bytes: bytes, media_type: str, variety_names: list[str])
             "properties": {
                 "variety": {"type": "string", "enum": options},
                 "confidence": {"type": "number", "description": "نسبة الثقة من 0 إلى 1"},
+                # معايير الجودة: قوائم مغلقة، والدرجة تُحسب في quality.py
+                "color": {"type": "string", "enum": list(COLOR),
+                          "description": "تجانس اللون ووجود بقع أو تغيرات لونية"},
+                "shape": {"type": "string", "enum": list(SHAPE),
+                          "description": "امتلاء التمرة وسلامة شكلها والتجاعيد"},
+                "size": {"type": "string", "enum": list(SIZE),
+                         "description": "حجم التمرة نسبة إلى التمور المعتادة"},
             },
-            "required": ["variety", "confidence"],
+            "required": ["variety", "confidence", "color", "shape", "size"],
         },
     }
 
@@ -75,7 +86,8 @@ def identify_date(image_bytes: bytes, media_type: str, variety_names: list[str])
                     "type": "text",
                     "text": (
                         "حدد نوع التمرة في الصورة من القائمة فقط. "
-                        "إذا الصورة ليست لتمرة أو لست متأكداً، اختر 'غير معروف'."
+                        "إذا الصورة ليست لتمرة أو لست متأكداً، اختر 'غير معروف'. "
+                        "ثم صف اللون والشكل والحجم بالقيم المتاحة فقط."
                     ),
                 },
             ],

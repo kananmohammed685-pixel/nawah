@@ -35,4 +35,10 @@ class Analysis(Base):
     variety_id = Column(Integer, ForeignKey("varieties.id"), nullable=True)
     user_confirmed = Column(Boolean, nullable=True)             # صح / خطأ / لم يُجب بعد (None)
     corrected_variety = Column(String, nullable=True)           # النوع الصحيح لو المستخدم صحّح
+    color_level = Column(String, nullable=True)                 # اللون: متجانس / شبه متجانس / بقع واضحة
+    shape_level = Column(String, nullable=True)                 # الشكل: ممتلئة وسليمة / تجاعيد خفيفة / مشوهة
+    size_level = Column(String, nullable=True)                  # الحجم: كبيرة / متوسطة / صغيرة
+    quality_score = Column(Integer, nullable=True)              # درجة الجودة من 100
+    quality_grade = Column(String, nullable=True)               # جيدة / متوسطة / منخفضة
+    is_demo = Column(Boolean, default=False)                    # True = نتيجة محاكاة
     created_at = Column(DateTime, default=datetime.utcnow)

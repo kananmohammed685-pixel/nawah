@@ -17,6 +17,7 @@ from database import Base, engine, get_db, SessionLocal, ON_VERCEL
 from models import Variety, Analysis
 from seed import seed_if_empty
 import ai
+import quality
 
 # ---------- الإعدادات ----------
 UPLOAD_DIR = "/tmp/uploads" if ON_VERCEL else "uploads"   # على Vercel الكتابة في /tmp فقط
@@ -35,6 +36,11 @@ app = FastAPI(title="Nawah - نواة")
 @app.get("/")
 def home():
     return FileResponse("static/index.html")
+
+
+@app.get("/dashboard")
+def dashboard_page():
+    return FileResponse("static/dashboard.html")
 
 
 # ---------- 1) تحليل صورة ----------
@@ -62,9 +68,20 @@ async def analyze(file: UploadFile = File(...), db: Session = Depends(get_db)):
 
     variety = db.query(Variety).filter(Variety.name_ar == result["variety"]).first()
 
+    # الجودة تُحسب بقواعد ثابتة من ملاحظات اللون والشكل والحجم (فقط إذا كانت الصورة تمرة معروفة)
+    q = None
+    if variety:
+        q = quality.grade(result.get("color"), result.get("shape"), result.get("size"))
+
     analysis = Analysis(image_path=path, ai_variety=result["variety"],
                         ai_confidence=result["confidence"],
-                        variety_id=variety.id if variety else None)
+                        variety_id=variety.id if variety else None,
+                        color_level=result.get("color") if q else None,
+                        shape_level=result.get("shape") if q else None,
+                        size_level=result.get("size") if q else None,
+                        quality_score=q[0] if q else None,
+                        quality_grade=q[1] if q else None,
+                        is_demo=bool(result.get("demo")))
     db.add(analysis)
     db.commit()
 
@@ -73,6 +90,10 @@ async def analyze(file: UploadFile = File(...), db: Session = Depends(get_db)):
         "recognized": variety is not None,
         "confidence": result["confidence"],
         "demo": bool(result.get("demo")),      # True = نتيجة تجريبية وليست تحليلاً حقيقياً
+        "quality": None if not q else {
+            "score": q[0], "grade": q[1],
+            "color": result["color"], "shape": result["shape"], "size": result["size"],
+        },
         "variety": None if not variety else {
             "name_ar": variety.name_ar,
             "name_en": variety.name_en,
@@ -122,6 +143,49 @@ def stats(db: Session = Depends(get_db)):
         "answered": answered,
         "correct": correct,
         "accuracy": round(correct / answered, 3) if answered else None,
+    }
+
+
+@app.get("/api/dashboard")
+def dashboard(db: Session = Depends(get_db)):
+    """بيانات لوحة المعلومات: كلها تُحسب مباشرة من جدول التحاليل عند كل طلب (بيانات حيّة)."""
+    rows = db.query(Analysis).order_by(Analysis.id.desc()).all()
+    graded = [a for a in rows if a.quality_grade]
+
+    def count(items, key):
+        out = {}
+        for a in items:
+            k = key(a)
+            if k:
+                out[k] = out.get(k, 0) + 1
+        return out
+
+    by_day = {}
+    for a in rows:
+        day = a.created_at.strftime("%Y-%m-%d") if a.created_at else None
+        if day:
+            by_day[day] = by_day.get(day, 0) + 1
+    answered = [a for a in rows if a.user_confirmed is not None]
+    correct = [a for a in answered if a.user_confirmed]
+
+    return {
+        "total": len(rows),
+        "graded": len(graded),
+        "demo_count": sum(1 for a in rows if a.is_demo),
+        "avg_score": round(sum(a.quality_score for a in graded) / len(graded), 1) if graded else None,
+        "avg_confidence": round(sum(a.ai_confidence or 0 for a in rows) / len(rows), 2) if rows else None,
+        "accuracy": round(len(correct) / len(answered), 3) if answered else None,
+        "grades": count(graded, lambda a: a.quality_grade),
+        "colors": count(graded, lambda a: a.color_level),
+        "shapes": count(graded, lambda a: a.shape_level),
+        "sizes": count(graded, lambda a: a.size_level),
+        "varieties": count(rows, lambda a: a.ai_variety),
+        "by_day": dict(sorted(by_day.items())[-14:]),
+        "recent": [{"id": a.id, "variety": a.ai_variety, "grade": a.quality_grade,
+                    "score": a.quality_score, "color": a.color_level, "shape": a.shape_level,
+                    "size": a.size_level, "demo": bool(a.is_demo),
+                    "time": a.created_at.strftime("%Y-%m-%d %H:%M") if a.created_at else ""}
+                   for a in rows[:12]],
     }
 
 

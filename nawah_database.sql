@@ -7,6 +7,12 @@ CREATE TABLE analyses (
 	variety_id INTEGER, 
 	user_confirmed BOOLEAN, 
 	corrected_variety VARCHAR, 
+	color_level VARCHAR, 
+	shape_level VARCHAR, 
+	size_level VARCHAR, 
+	quality_score INTEGER, 
+	quality_grade VARCHAR, 
+	is_demo BOOLEAN, 
 	created_at DATETIME, 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(variety_id) REFERENCES varieties (id)

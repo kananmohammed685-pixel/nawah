@@ -117,6 +117,18 @@
     .stat .val { font-size: 30px; font-weight: 700; color: var(--orange); line-height: 1.1; }
     .stat .val small { font-size: 12px; font-weight: 500; color: var(--muted); margin-inline-start: 3px; }
     .stat .lbl { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    .quality { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
+    .q-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .q-title { font-weight: 700; }
+    .q-grade { font-weight: 700; padding: 4px 14px; border-radius: 999px; color: #fff; }
+    .g-good { background: var(--green); } .g-mid { background: var(--gold); color: #2A2018; } .g-low { background: var(--danger); }
+    .q-bar { height: 10px; background: var(--line); border-radius: 99px; margin: 12px 0; overflow: hidden; }
+    .q-bar span { display: block; height: 100%; background: var(--orange); }
+    .q-rows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .q-rows div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px; font-size: 14px; text-align: center; }
+    .q-rows small { display: block; color: var(--muted); font-size: 12px; }
+    .dash-link { display: block; text-align: center; margin: 10px 0 0; color: var(--orange-dark); font-weight: 700; text-decoration: none; }
+    .foot { text-align: center; color: var(--muted); font-size: 12px; letter-spacing: 3px; padding: 14px 0 22px; }
     .note { font-size: 13px; color: var(--muted); margin: 12px 2px 18px; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
     .card p { margin: 0 0 12px; font-weight: 700; }
@@ -245,6 +257,15 @@
             <div class="stat"><div class="val"><span id="vSugar"></span></div><div class="lbl" data-i18n="sugar100"></div></div>
             <div class="stat"><div class="val"><span id="vCalOne"></span></div><div class="lbl" data-i18n="calOne"></div></div>
           </div>
+          <div class="quality hidden" id="qualityBox">
+            <div class="q-head"><span class="q-title" data-i18n="qTitle"></span><span class="q-grade" id="qGrade"></span></div>
+            <div class="q-bar"><span id="qBar"></span></div>
+            <div class="q-rows">
+              <div><small data-i18n="qColor"></small><span id="qColorV"></span></div>
+              <div><small data-i18n="qShape"></small><span id="qShapeV"></span></div>
+              <div><small data-i18n="qSize"></small><span id="qSizeV"></span></div>
+            </div>
+          </div>
           <p class="note" data-i18n="approx"></p>
         </div>
         <p class="unknown hidden" id="notFound" data-i18n="unknownText"></p>
@@ -266,7 +287,7 @@
     </section>
   </main>
 
-  <footer class="foot">NAWAH</footer>
+  <footer class="foot"><a class="dash-link" href="/dashboard" data-i18n="dashLink"></a>NAWAH</footer>
 </div>
 
 <script>
@@ -279,6 +300,7 @@
       fSugar: "السكر", fSugarSub: "تأثير على سكر الدم",
       scanning: "جارٍ تحليل التمرة…", errorGeneric: "حدث خطأ، حاول مرة أخرى.",
       cal100: "سعرات لكل 100 جم", sugar100: "سكر (جم) لكل 100 جم", calOne: "سعرات التمرة الواحدة",
+      qTitle: "جودة التمرة", qColor: "اللون", qShape: "الشكل", qSize: "الحجم", dashLink: "لوحة المعلومات",
       approx: "القيم تقريبية وتختلف حسب حجم التمرة ودرجة نضجها.",
       confidence: "نسبة الثقة", lowConf: "الثقة منخفضة",
       unknownTitle: "لم نستطع تحديد النوع", unknownText: "صوّر تمرة واحدة بإضاءة جيدة وخلفية بسيطة، ثم حاول مرة أخرى.",
@@ -292,6 +314,7 @@
       fSugar: "Sugar", fSugarSub: "Effect on blood sugar",
       scanning: "Analyzing your date…", errorGeneric: "Something went wrong. Please try again.",
       cal100: "kcal per 100 g", sugar100: "Sugar (g) per 100 g", calOne: "kcal per date",
+      qTitle: "Date quality", qColor: "Color", qShape: "Shape", qSize: "Size", dashLink: "Dashboard",
       approx: "Values are approximate and vary with size and ripeness.",
       confidence: "Confidence", lowConf: "Low confidence",
       unknownTitle: "Couldn't identify it", unknownText: "Photograph a single date in good light on a plain background, then try again.",
@@ -393,6 +416,24 @@
     }
   }
 
+  const LEVEL_EN = {"جيدة": "Good", "متوسطة": "Medium", "منخفضة": "Low",
+    "متجانس": "Uniform", "شبه متجانس": "Mostly uniform", "بقع واضحة": "Visible spots",
+    "ممتلئة وسليمة": "Plump, intact", "تجاعيد خفيفة": "Light wrinkles", "مشوهة": "Deformed",
+    "كبيرة": "Large", "صغيرة": "Small"};
+  const lv = (x) => lang === "ar" ? x : (LEVEL_EN[x] || x);
+
+  function fillQuality(q) {
+    $("qualityBox").classList.toggle("hidden", !q);
+    if (!q) return;
+    const g = $("qGrade");
+    g.textContent = `${lv(q.grade)} · ${q.score}/100`;
+    g.className = "q-grade " + (q.grade === "جيدة" ? "g-good" : q.grade === "متوسطة" ? "g-mid" : "g-low");
+    $("qBar").style.width = q.score + "%";
+    $("qColorV").textContent = lv(q.color);
+    $("qShapeV").textContent = lv(q.shape);
+    $("qSizeV").textContent = lv(q.size);
+  }
+
   function fillResult(data) {
     $("resultBody").classList.remove("hidden");
     $("againBtn").classList.remove("hidden");
@@ -417,6 +458,7 @@
     $("vCal100").textContent = fmt(v.calories_per_100g);
     $("vSugar").textContent = fmt(v.sugar_per_100g);
     $("vCalOne").textContent = fmt(v.calories_per_date);
+    fillQuality(data.quality);
   }
 
   $("againBtn").onclick = () => {
